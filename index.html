@@ -77,6 +77,13 @@ body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:#0d1b2a;color:#e0
 .stat-label{font-size:.9em;color:#888;margin-top:4px}
 .restart-btn{background:linear-gradient(135deg,#43A047,#66BB6A);color:#fff;border:none;padding:16px 44px;font-size:1.2em;font-weight:bold;border-radius:14px;cursor:pointer;transition:transform .2s}
 .restart-btn:hover{transform:scale(1.06)}
+.upload-area{margin-top:24px;width:100%;max-width:560px;text-align:center}
+.upload-label{display:inline-flex;align-items:center;gap:8px;background:#1b2838;border:2px dashed #2a3a4a;border-radius:14px;padding:14px 28px;cursor:pointer;font-size:1em;color:#aaa;transition:border-color .2s,color .2s;-webkit-tap-highlight-color:transparent}
+.upload-label:hover,.upload-label:active{border-color:#66BB6A;color:#66BB6A}
+.upload-msg{margin-top:10px;font-size:.9em;min-height:1.4em;border-radius:8px;padding:8px 12px;display:none}
+.upload-msg.show{display:block}
+.upload-msg.ok{background:#1b3d20;color:#A5D6A7}
+.upload-msg.err{background:#3d1b1b;color:#ef9a9a}
 @media(max-width:600px){
 .screen{padding:14px;min-height:auto}
 .start-screen h1{font-size:1.5em}
@@ -88,6 +95,7 @@ body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:#0d1b2a;color:#e0
 .exam-card .exam-desc{font-size:.75em}
 .btns-row{flex-direction:column;gap:10px;width:100%}
 .start-btn,.random-btn{width:100%;padding:14px;font-size:1.1em}
+.upload-label{width:100%;justify-content:center;box-sizing:border-box}
 .top-bar{flex-wrap:wrap;gap:8px}
 .q-counter{font-size:1em}
 .timer-wrap{width:56px;height:56px}
@@ -118,6 +126,11 @@ body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:#0d1b2a;color:#e0
     <div class="btns-row">
         <button class="start-btn random-btn" id="randomBtn" onclick="startRandom()" disabled>🎲 מבחן אקראי</button>
         <button class="start-btn" id="startBtn" onclick="startExam()" disabled>התחילו!</button>
+    </div>
+    <div class="upload-area">
+        <label class="upload-label" for="fileUpload">📂 העלאת מבחן מקובץ JSON</label>
+        <input type="file" id="fileUpload" accept=".json,application/json" style="display:none" onchange="loadExamFile(this)">
+        <div class="upload-msg" id="uploadMsg"></div>
     </div>
 </div>
 
@@ -607,6 +620,48 @@ function goHome(){
     document.querySelectorAll('.exam-card').forEach(function(c){c.classList.remove('selected')});
     document.getElementById('startBtn').disabled=true;
     showScreen('startScreen');
+}
+
+function loadExamFile(input){
+    var msgEl=document.getElementById('uploadMsg');
+    function showMsg(text,type){msgEl.textContent=text;msgEl.className='upload-msg show '+type}
+    if(!input.files||!input.files[0])return;
+    var file=input.files[0];
+    var reader=new FileReader();
+    reader.onload=function(e){
+        var data;
+        try{data=JSON.parse(e.target.result)}
+        catch(err){showMsg('שגיאה: הקובץ אינו JSON תקני.','err');input.value='';return}
+        var questions,name,icon,desc;
+        if(Array.isArray(data)){
+            questions=data;name='מבחן מותאם אישית';icon='📂';desc='שאלות שהועלו מקובץ'
+        }else if(data&&Array.isArray(data.questions)){
+            questions=data.questions;
+            name=data.name||'מבחן מותאם אישית';
+            icon=data.icon||'📂';
+            desc=data.desc||'שאלות שהועלו מקובץ'
+        }else{
+            showMsg('שגיאה: הקובץ צריך להכיל מערך שאלות או אובייקט עם שדה questions.','err');
+            input.value='';return
+        }
+        var valid=questions.every(function(q){
+            if(q.type==='tf') return typeof q.text==='string'&&typeof q.answer==='boolean';
+            if(q.type==='mc') return typeof q.text==='string'&&Array.isArray(q.options)&&typeof q.answer==='number';
+            return false;
+        });
+        if(!valid||questions.length===0){
+            showMsg('שגיאה: השאלות אינן בפורמט הנכון. כל שאלה צריכה שדות type, text, answer (ו-options עבור mc).','err');
+            input.value='';return
+        }
+        var existingIdx=EXAMS.findIndex(function(ex){return ex._uploaded&&ex.name===name});
+        if(existingIdx>=0)EXAMS.splice(existingIdx,1);
+        EXAMS.push({name:name,icon:icon,desc:desc,questions:questions,_uploaded:true});
+        buildExamCards();
+        showMsg('✓ '+name+' נטען בהצלחה! '+questions.length+' שאלות.','ok');
+        input.value='';
+    };
+    reader.onerror=function(){showMsg('שגיאה בקריאת הקובץ.','err');input.value=''};
+    reader.readAsText(file,'utf-8');
 }
 
 buildExamCards();
